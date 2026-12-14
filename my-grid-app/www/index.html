@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Grid</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#171815;--surface:#21221f;--text:#ecebe5;--muted:#9a988f;--line:#3a3b36;--accent:#58b79c;--accent-text:#10201b;--danger:#e0705d;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:16px 16px 8px}
+h1{font-size:20px;margin:0 0 2px}
+p.hint{margin:0;color:var(--muted);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px 12px}
+button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 12px;border-radius:8px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+button:active{opacity:.7}
+.wrap{overflow-x:auto;margin:0 16px 24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;min-width:100%}
+th,td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;min-width:130px}
+th:last-child,td:last-child{border-right:0}
+tr:last-child td{border-bottom:0}
+th{background:var(--bg)}
+.hd{display:flex;align-items:center}
+input{width:100%;border:0;background:transparent;color:var(--text);font:inherit;padding:10px;outline:0}
+th input{font-weight:600}
+input:focus{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.x{border:0;background:transparent;color:var(--danger);padding:6px 10px;font-size:18px;line-height:1}
+.rn{min-width:44px;width:44px;text-align:center;color:var(--muted);font-size:12px;background:var(--bg)}
+.rn .x{padding:2px 6px;font-size:16px}
+header{position:relative}
+.top{display:flex;align-items:center;justify-content:flex-end}
+#more{border:0;background:transparent;font-size:24px;line-height:1;padding:4px 10px}
+#menu{position:absolute;right:16px;top:48px;z-index:20;min-width:230px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:6px}
+#menu[hidden]{display:none}
+#menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:11px 10px;border-radius:6px}
+#menu button.del{color:var(--danger)}
+#info{color:var(--muted);font-size:12px;padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.cnt{display:flex;gap:8px;padding:8px 6px}
+.cnt label{flex:1;font-size:12px;color:var(--muted)}
+.cnt input{border:1px solid var(--line);border-radius:6px;margin-top:4px;padding:8px;background:var(--bg)}
+#menu button.go{color:var(--accent);font-weight:600;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px}
+.nt{color:var(--muted);font-size:12px;padding:4px 10px 8px}
+.wrap{max-height:70vh;overflow:auto}
+thead th{position:sticky;top:0;z-index:2}
+tfoot td{position:sticky;bottom:0;z-index:2;background:var(--bg);border-top:1px solid var(--line)}
+td.ft{padding:10px;min-width:130px;font-weight:600;text-align:right;color:var(--accent)}
+#msg{color:var(--muted);font-size:13px;padding:0 16px 16px;min-height:1.4em}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><button id="more" aria-label="More options" aria-haspopup="true">⋮</button></div>
+  <div id="menu" hidden>
+    <div id="info"></div>
+    <div class="cnt"><label>Rows<input id="nr" type="number" min="1" max="200" inputmode="numeric"></label><label>Columns<input id="nc" type="number" min="1" max="50" inputmode="numeric"></label></div>
+    <button data-act="ap" class="go">Apply rows and columns</button>
+    <button data-act="clr" class="del" id="clr">Clear all</button>
+  </div>
+</header>
+<div class="wrap"><table id="grid"></table></div>
+<div id="msg"></div>
+<script>
+(function(){
+  var KEY="grid-app-v1";
+  var state={cols:["Name","Item","Notes"],rows:[["","",""],["","",""],["","",""]]};
+  try{var s=localStorage.getItem(KEY);if(s){var p=JSON.parse(s);if(p&&p.cols&&p.rows)state=p;}}catch(e){}
+  state.rows.forEach(function(r){for(var k=0;k<state.cols.length;k++){r[k]=clean(String(r[k]==null?"":r[k]));}});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+  function say(t){var m=document.getElementById("msg");m.textContent=t;setTimeout(function(){m.textContent="";},2500);}
+  var grid=document.getElementById("grid");
+  var sel={r:-1,c:-1};
+  function mark(){document.getElementById("info").textContent="";}
+  function clean(v){v=String(v).replace(/[^0-9.\-]/g,"");var neg=v.charAt(0)==="-";v=v.replace(/-/g,"");var p=v.indexOf(".");if(p>=0)v=v.slice(0,p+1)+v.slice(p+1).replace(/\./g,"");return (neg?"-":"")+v;}
+  var fcells=[];
+  function updateFoot(){state.cols.forEach(function(c,ci){var s=0;state.rows.forEach(function(r){var x=parseFloat(r[ci]);if(!isNaN(x))s+=x;});if(fcells[ci])fcells[ci].textContent=fmt(s);});}
+  function fmt(n){return String(Math.round(n*1e10)/1e10);}
+  function render(){
+    grid.innerHTML="";
+    var thead=document.createElement("thead"),hr=document.createElement("tr");
+    var corner=document.createElement("th");corner.className="rn";hr.appendChild(corner);
+    state.cols.forEach(function(c,ci){
+      var th=document.createElement("th"),d=document.createElement("div");d.className="hd";
+      var i=document.createElement("input");i.value=c;i.setAttribute("aria-label","Column title");
+      i.oninput=function(){state.cols[ci]=i.value;save();};
+      i.onfocus=function(){sel={r:-1,c:ci};mark();};
+      d.appendChild(i);th.appendChild(d);hr.appendChild(th);
+    });
+    thead.appendChild(hr);grid.appendChild(thead);
+    var tb=document.createElement("tbody");
+    state.rows.forEach(function(row,ri){
+      var tr=document.createElement("tr");
+      var n=document.createElement("td");n.className="rn";
+      n.appendChild(document.createTextNode(ri+1));
+      tr.appendChild(n);
+      state.cols.forEach(function(c,ci){
+        var td=document.createElement("td"),i=document.createElement("input");
+        i.value=row[ci]||"";
+        i.setAttribute("inputmode","decimal");i.setAttribute("aria-label","Number");
+        i.onfocus=function(){sel={r:ri,c:ci};mark();};
+        i.oninput=function(){var cv=clean(i.value);if(cv!==i.value)i.value=cv;state.rows[ri][ci]=i.value;updateFoot();save();};
+        td.appendChild(i);tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    grid.appendChild(tb);
+    var tf=document.createElement("tfoot"),fr=document.createElement("tr");
+    var fl=document.createElement("td");fl.className="rn";fl.textContent="\u03a3";fr.appendChild(fl);
+    fcells=[];
+    state.cols.forEach(function(){var td=document.createElement("td");td.className="ft";fr.appendChild(td);fcells.push(td);});
+    tf.appendChild(fr);grid.appendChild(tf);
+    updateFoot();
+  }
+  var menu=document.getElementById("menu"),more=document.getElementById("more"),info=document.getElementById("info");
+  var armed=false;
+  function disarm(){armed=false;var cb=document.getElementById("clr");if(cb)cb.textContent="Clear all";}
+  more.onclick=function(e){e.stopPropagation();menu.hidden=!menu.hidden;mark();disarm();document.getElementById("nr").value=state.rows.length;document.getElementById("nc").value=state.cols.length;};
+  document.addEventListener("click",function(e){if(!menu.contains(e.target)){menu.hidden=true;disarm();}});
+  menu.onclick=function(e){
+    var a=e.target.getAttribute("data-act");if(!a)return;
+    if(a!=="clr")disarm();
+    if(a==="clr"){
+      if(!armed){armed=true;e.target.textContent="Tap again to clear everything";return;}
+      state.rows.forEach(function(r){for(var k=0;k<r.length;k++)r[k]="";});disarm();
+    }else if(a==="ap"){
+      var nr=parseInt(document.getElementById("nr").value,10),nc=parseInt(document.getElementById("nc").value,10);
+      if(!(nr>=1&&nr<=200&&nc>=1&&nc<=50)){info.textContent="Rows: 1 to 200. Columns: 1 to 50.";return;}
+      while(state.cols.length<nc)state.cols.push("Column "+(state.cols.length+1));
+      state.cols.length=nc;
+      state.rows.forEach(function(r){while(r.length<nc)r.push("");r.length=nc;});
+      while(state.rows.length<nr)state.rows.push(state.cols.map(function(){return "";}));
+      state.rows.length=nr;
+      sel={r:-1,c:-1};
+    }
+    save();render();mark();menu.hidden=true;
+  };
+  render();
+})();
+</script>
+</body>
+</html>
